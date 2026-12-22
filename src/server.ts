@@ -30,6 +30,7 @@ Real-time connection to the active Noust workspace and visual canvas.
 - Delete Nexus page/doc   -> delete_document(docId)
 - Manage flags             -> create_flag(label="...", color="#..."), update_flag(flagId, label="...", color="#..."), list_flags(), delete_flag(flagId)
 - Manage Intel links       -> list_intel_links(noteId), add_intel_link(targetNoteId, sourceIds=["1A1"]), remove_intel_link(targetNoteId, sourceIds=["1A1"])
+- Manage Topology diagrams -> create_topology(title="...", layout="clustered", labels=[...], clusters=[...], nodes=[...], edges=[...]), update_topology(diagramId, ...), list_topologies(), get_topology(diagramId), focus_topology(diagramId), delete_topology(diagramId)
 - Inspect/Search items     -> get_note(noteId), get_objective(objectiveId), get_document(docId), list_flags(), or search_workspace(query)
 
 ### EXECUTION MANDATES:

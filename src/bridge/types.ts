@@ -31,7 +31,13 @@ export type McpActionType =
     | 'delete_flag'
     | 'list_intel_links'
     | 'add_intel_link'
-    | 'remove_intel_link';
+    | 'remove_intel_link'
+    | 'list_topologies'
+    | 'get_topology'
+    | 'create_topology'
+    | 'update_topology'
+    | 'delete_topology'
+    | 'focus_topology';
 
 /**
  * Handshake payload sent by the browser client upon connection.
@@ -422,5 +428,121 @@ export interface RemoveIntelLinkResult {
     targetNoteId: string | number;
     removed: string[];
     notFound: string[];
+}
+
+export type McpTopologyLayoutMode = 'horizontal' | 'vertical' | 'clustered' | 'radial';
+export type McpTopologyNodeShape = 'card' | 'circle' | 'octagon';
+export type McpTopologyHandleSide = 'top' | 'right' | 'bottom' | 'left';
+export type McpTopologyRelativeSide = 'left' | 'right' | 'above' | 'below';
+
+export interface McpTopologyLabelSpec {
+    id?: string;
+    key?: string;
+    label: string;
+    color: string;
+}
+
+export interface McpTopologyClusterSpec {
+    id?: string;
+    key?: string;
+    title: string;
+    color: string;
+    collapsed?: boolean;
+    linkedNoteIds?: string[];
+}
+
+export interface McpTopologyNodeSpec {
+    id?: string;
+    key?: string;
+    title?: string;
+    type?: string;
+    shape?: McpTopologyNodeShape;
+    clusterId?: string | null;
+    labelIds?: string[];
+    linkedNoteIds?: string[];
+    representedNoteId?: string | null;
+    pinned?: boolean;
+    x?: number;
+    y?: number;
+    relativeTo?: {
+        anchorNodeId: string;
+        side: McpTopologyRelativeSide;
+        gap?: number;
+    };
+}
+
+export interface McpTopologyEdgeSpec {
+    id?: string;
+    sourceNodeId: string;
+    targetNodeId: string;
+    label?: string;
+    sourceHandle?: McpTopologyHandleSide;
+    targetHandle?: McpTopologyHandleSide;
+}
+
+export interface ListTopologiesPayload {}
+
+export interface McpTopologySummary {
+    id: string;
+    title: string;
+    nodeCount: number;
+    edgeCount: number;
+    clusterCount: number;
+    labelCount: number;
+    legendVisible: boolean;
+}
+
+export interface ListTopologiesResult {
+    activeTopologyId: string | null;
+    diagrams: McpTopologySummary[];
+}
+
+export interface GetTopologyPayload {
+    diagramId: string;
+}
+
+export interface CreateTopologyPayload {
+    title: string;
+    layout?: McpTopologyLayoutMode;
+    legendVisible?: boolean;
+    labels?: McpTopologyLabelSpec[];
+    clusters?: McpTopologyClusterSpec[];
+    nodes?: McpTopologyNodeSpec[];
+    edges?: McpTopologyEdgeSpec[];
+    focus?: boolean;
+}
+
+export interface UpdateTopologyPayload {
+    diagramId: string;
+    title?: string;
+    legendVisible?: boolean;
+    upsertLabels?: McpTopologyLabelSpec[];
+    deleteLabelIds?: string[];
+    upsertClusters?: McpTopologyClusterSpec[];
+    deleteClusterIds?: string[];
+    upsertNodes?: McpTopologyNodeSpec[];
+    deleteNodeIds?: string[];
+    upsertEdges?: McpTopologyEdgeSpec[];
+    deleteEdgeIds?: string[];
+    autoLayout?: McpTopologyLayoutMode;
+}
+
+export interface DeleteTopologyPayload {
+    diagramId: string;
+}
+
+export interface DeleteTopologyResult {
+    diagramId: string;
+    deleted: boolean;
+}
+
+export interface FocusTopologyPayload {
+    diagramId: string;
+}
+
+export interface FocusTopologyResult {
+    diagramId: string;
+    title: string;
+    focused: boolean;
 }
 

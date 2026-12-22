@@ -79,6 +79,17 @@ export interface NoustWorkspaceEdge {
     createdVia?: 'drag' | 'mention';
 }
 
+export interface NoustTopologyDiagram {
+    id: string | number;
+    title: string;
+    nodes?: Array<Record<string, unknown>>;
+    edges?: Array<Record<string, unknown>>;
+    clusters?: Array<Record<string, unknown>>;
+    labels?: Array<Record<string, unknown>>;
+    legend?: { visible: boolean; x: number; y: number; width: number; height?: number };
+    [key: string]: unknown;
+}
+
 export interface NoustWorkspaceData {
     workspaceId?: string;
     workspaceName?: string;
@@ -89,6 +100,7 @@ export interface NoustWorkspaceData {
     globalFreeTextDocs?: NoustDocument[];
     objectives?: NoustObjective[];
     workspaceEdges?: NoustWorkspaceEdge[];
+    topologyDiagrams?: NoustTopologyDiagram[];
     assets?: Record<string, string | Buffer>; // hash -> base64 string or raw Buffer
     [key: string]: unknown;
 }

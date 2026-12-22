@@ -545,4 +545,39 @@ export class WorkspaceReader {
             origins
         };
     }
+
+    /**
+     * Lists Topology diagrams stored in the offline .noust snapshot.
+     */
+    async getTopologies(targetFilePath?: string): Promise<Array<{
+        id: string;
+        title: string;
+        nodeCount: number;
+        edgeCount: number;
+        clusterCount: number;
+        labelCount: number;
+        legendVisible: boolean;
+    }>> {
+        const workspace = await this.readWorkspace(targetFilePath);
+        const diagrams = Array.isArray(workspace.topologyDiagrams) ? workspace.topologyDiagrams : [];
+        return diagrams.map(d => ({
+            id: String(d.id),
+            title: String(d.title || 'Untitled Diagram'),
+            nodeCount: Array.isArray(d.nodes) ? d.nodes.length : 0,
+            edgeCount: Array.isArray(d.edges) ? d.edges.length : 0,
+            clusterCount: Array.isArray(d.clusters) ? d.clusters.length : 0,
+            labelCount: Array.isArray(d.labels) ? d.labels.length : 0,
+            legendVisible: Boolean(d.legend?.visible)
+        }));
+    }
+
+    /**
+     * Returns a single Topology diagram from the offline .noust snapshot.
+     */
+    async getTopologyById(diagramId: string, targetFilePath?: string): Promise<Record<string, unknown> | null> {
+        const workspace = await this.readWorkspace(targetFilePath);
+        const diagrams = Array.isArray(workspace.topologyDiagrams) ? workspace.topologyDiagrams : [];
+        const target = String(diagramId).trim();
+        return diagrams.find(d => String(d.id) === target) || null;
+    }
 }

@@ -518,29 +518,32 @@ export class BridgeServer {
             }
 
             // Security: Byte-length check and try/catch block against multi-byte DoS exceptions (Item 1)
-            let isTokenValid = false;
+            // Also bind the authenticated token strictly to its owning workspace directory.
+            let isRootToken = false;
+            let authenticatedDir: string | null = null;
             try {
                 const tokenBuf = Buffer.from(token, 'utf-8');
                 if (this.bridgeToken) {
                     const expectedBuf = Buffer.from(this.bridgeToken, 'utf-8');
                     if (tokenBuf.length === expectedBuf.length && timingSafeEqual(tokenBuf, expectedBuf)) {
-                        isTokenValid = true;
+                        isRootToken = true;
                     }
                 }
-                if (!isTokenValid) {
-                    for (const registeredToken of this.workspaceTokens.values()) {
+                if (!isRootToken) {
+                    for (const [dir, registeredToken] of this.workspaceTokens.entries()) {
                         const expectedBuf = Buffer.from(registeredToken, 'utf-8');
                         if (tokenBuf.length === expectedBuf.length && timingSafeEqual(tokenBuf, expectedBuf)) {
-                            isTokenValid = true;
+                            authenticatedDir = dir;
                             break;
                         }
                     }
                 }
             } catch {
-                isTokenValid = false;
+                isRootToken = false;
+                authenticatedDir = null;
             }
 
-            if (!isTokenValid) {
+            if (!isRootToken && !authenticatedDir) {
                 res.writeHead(401, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ success: false, error: 'Unauthorized: Invalid bridge token' }));
                 return;
@@ -620,12 +623,19 @@ export class BridgeServer {
                         : undefined;
 
                 try {
-                    const result = await this.dispatchAction(action.trim() as McpActionType, payload, sanitizedTimeoutMs, sanitizedTargetWorkspace);
+                    const result = await this.dispatchActionInternal(
+                        action.trim() as McpActionType,
+                        payload,
+                        sanitizedTimeoutMs,
+                        sanitizedTargetWorkspace,
+                        authenticatedDir ?? undefined
+                    );
                     res.writeHead(200, headers);
                     res.end(JSON.stringify({ success: true, result }));
                 } catch (err: unknown) {
+                    const statusCode = (err as { statusCode?: number })?.statusCode === 403 ? 403 : 500;
                     const message = err instanceof Error ? err.message : String(err);
-                    res.writeHead(500, headers);
+                    res.writeHead(statusCode, headers);
                     res.end(JSON.stringify({ success: false, error: message }));
                 }
             });
@@ -1173,6 +1183,16 @@ export class BridgeServer {
         timeoutMs: number = 5000,
         targetWorkspace?: string
     ): Promise<R> {
+        return this.dispatchActionInternal<T, R>(action, payload, timeoutMs, targetWorkspace);
+    }
+
+    private async dispatchActionInternal<T, R>(
+        action: McpActionType,
+        payload: T,
+        timeoutMs: number = 5000,
+        targetWorkspace?: string,
+        authorizedDirectoryPath?: string
+    ): Promise<R> {
         if (this.isProxyMode) {
             return this.dispatchActionViaProxy<T, R>(action, payload, timeoutMs, targetWorkspace);
         }
@@ -1196,14 +1216,26 @@ export class BridgeServer {
         }
 
         // Filter authenticated and open clients
-        const activeClients = Array.from(this.clients.values()).filter(
+        const allActiveClients = Array.from(this.clients.values()).filter(
             c => c.authenticated && c.ws.readyState === WebSocket.OPEN
         );
-        if (activeClients.length === 0) {
+        if (allActiveClients.length === 0) {
             throw new Error('All authenticated connections to Noust client are closed.');
         }
 
-        const uniqueWorkspaces = this.getUniqueConnectedWorkspaces();
+        // Enforce token-to-directory isolation for non-root HTTP /action tokens
+        const activeClients = authorizedDirectoryPath
+            ? allActiveClients.filter(c => c.directoryPath === authorizedDirectoryPath)
+            : allActiveClients;
+        if (authorizedDirectoryPath && activeClients.length === 0) {
+            const err = new Error('Forbidden: No connected workspace client matches the authenticated bridge token.') as Error & { statusCode?: number };
+            err.statusCode = 403;
+            throw err;
+        }
+
+        const uniqueWorkspaces = this.getUniqueConnectedWorkspaces().filter(
+            w => !authorizedDirectoryPath || activeClients.some(c => c.ws === w.ws)
+        );
         let targetMeta: ConnectedClientMeta | undefined;
 
         // 1. Explicit target workspace provided by user/agent (by ID, case-insensitive name, or folder path)
@@ -1275,6 +1307,13 @@ export class BridgeServer {
                 matching.sort((a, b) => b.lastSeenAt - a.lastSeenAt);
                 targetMeta = matching[0];
             } else {
+                if (authorizedDirectoryPath) {
+                    const err = new Error(
+                        `Forbidden: Target workspace "${targetWorkspace}" is outside the scope of the supplied bridge token.`
+                    ) as Error & { statusCode?: number };
+                    err.statusCode = 403;
+                    throw err;
+                }
                 const available = uniqueWorkspaces.map(w => `"${w.workspaceName}" (${w.workspaceId})`).join(', ');
                 throw new Error(
                     `Target workspace "${targetWorkspace}" is not active or connected in the browser. Available workspaces: [${available || 'none'}].`

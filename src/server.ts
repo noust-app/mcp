@@ -18,6 +18,8 @@ Real-time connection to the active Noust workspace and visual canvas.
 - Append text to note     -> update_note(noteId, append="...") [SINGLE STEP: Never call get_note first]
 - Overwrite note          -> update_note(noteId, content="...")
 - Update note title       -> update_note(noteId, title="...")
+- Resize note             -> update_note(noteId, width=..., height=...)
+- Move note               -> move_note(noteId, anchorId="...", side="right")
 - Create new note         -> create_note(title="...", content="...")
 - Delete note             -> delete_note(noteId)
 - Create objective        -> create_objective(title="...", description="...", deadline="...")
@@ -27,6 +29,7 @@ Real-time connection to the active Noust workspace and visual canvas.
 - Update/Append page/doc  -> update_document(docId, append="...")
 - Delete Nexus page/doc   -> delete_document(docId)
 - Manage flags             -> create_flag(label="...", color="#..."), update_flag(flagId, label="...", color="#..."), list_flags(), delete_flag(flagId)
+- Manage Intel links       -> list_intel_links(noteId), add_intel_link(targetNoteId, sourceIds=["1A1"]), remove_intel_link(targetNoteId, sourceIds=["1A1"])
 - Inspect/Search items     -> get_note(noteId), get_objective(objectiveId), get_document(docId), list_flags(), or search_workspace(query)
 
 ### EXECUTION MANDATES:

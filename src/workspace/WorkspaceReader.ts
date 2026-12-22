@@ -484,4 +484,65 @@ export class WorkspaceReader {
 
         return results;
     }
+
+    /**
+     * Retrieves all incoming Intel mode humanID origins for a note in offline mode.
+     */
+    async getIntelLinks(
+        noteId: string | number,
+        targetFilePath?: string
+    ): Promise<{ noteId: string | number; origins: Array<Record<string, unknown>> }> {
+        const workspace = await this.readWorkspace(targetFilePath);
+        const domains = Array.isArray(workspace.domains) ? workspace.domains : [];
+        const resolvedTarget = resolveNoteTarget<NoustDomain, NoustNote>(noteId, domains);
+        if (!resolvedTarget) {
+            throw new Error(`Note with ID or reference "${noteId}" not found in active workspace.`);
+        }
+
+        const targetIdStr = String(resolvedTarget.note.id);
+        const edges = Array.isArray(workspace.workspaceEdges) ? workspace.workspaceEdges : [];
+        const origins: Array<Record<string, unknown>> = [];
+
+        for (const edge of edges) {
+            if (String(edge.targetId) !== targetIdStr) continue;
+            const sourceId = String(edge.sourceId);
+
+            let matchedNote: NoustNote | undefined;
+            let matchedDomainIndex = -1;
+            let matchedDomain: NoustDomain | undefined;
+
+            for (let i = 0; i < domains.length; i++) {
+                const d = domains[i];
+                const note = (d.notes || []).find(n => String(n.id) === sourceId);
+                if (note) {
+                    matchedNote = note;
+                    matchedDomain = d;
+                    matchedDomainIndex = i;
+                    break;
+                }
+            }
+
+            const localRef = typeof matchedNote?.humanRef === 'string' ? matchedNote.humanRef.trim().toUpperCase() : '';
+            const qualifiedRef = localRef && matchedDomainIndex >= 0 ? `${matchedDomainIndex + 1}${localRef}` : '';
+            const isSameDomain = matchedDomain && String(matchedDomain.id) === String(resolvedTarget.domain.id);
+
+            origins.push({
+                edgeId: edge.id,
+                sourceId,
+                targetId: targetIdStr,
+                kind: matchedNote ? 'note' : 'missing',
+                displayRef: matchedNote ? ((isSameDomain ? localRef : qualifiedRef) || localRef) : sourceId,
+                qualifiedRef: qualifiedRef || sourceId,
+                localRef,
+                title: matchedNote?.title || 'Referenced note not found',
+                domainId: matchedDomain ? String(matchedDomain.id) : undefined,
+                createdVia: edge.createdVia
+            });
+        }
+
+        return {
+            noteId: resolvedTarget.note.id,
+            origins
+        };
+    }
 }

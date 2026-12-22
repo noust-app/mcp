@@ -15,6 +15,7 @@ export type McpActionType =
     | 'search_workspace'
     | 'create_note'
     | 'update_note'
+    | 'move_note'
     | 'delete_note'
     | 'focus_note'
     | 'focus_document'
@@ -27,7 +28,10 @@ export type McpActionType =
     | 'list_flags'
     | 'create_flag'
     | 'update_flag'
-    | 'delete_flag';
+    | 'delete_flag'
+    | 'list_intel_links'
+    | 'add_intel_link'
+    | 'remove_intel_link';
 
 /**
  * Handshake payload sent by the browser client upon connection.
@@ -97,6 +101,9 @@ export interface CreateNotePayload {
     title?: string;
     content?: string;
     domainId?: string | number;
+    anchorId?: string | number;
+    side?: 'left' | 'right' | 'above' | 'below';
+    alignment?: 'start' | 'center' | 'end';
     x?: number;
     y?: number;
     width?: number;
@@ -108,8 +115,11 @@ export interface CreateNoteResult {
     noteId: string | number;
     title: string;
     domainId: string | number;
+    humanRef?: string;
     x?: number;
     y?: number;
+    width?: number;
+    height?: number;
 }
 
 export interface UpdateNotePayload {
@@ -117,12 +127,34 @@ export interface UpdateNotePayload {
     title?: string;
     content?: string;
     append?: string;
+    width?: number;
+    height?: number;
     domainId?: string | number;
 }
 
 export interface UpdateNoteResult {
     noteId: string | number;
     updated: boolean;
+    width?: number;
+    height?: number;
+}
+
+export interface MoveNotePayload {
+    noteId: string | number;
+    anchorId?: string | number;
+    side?: 'left' | 'right' | 'above' | 'below';
+    alignment?: 'start' | 'center' | 'end';
+    x?: number;
+    y?: number;
+    domainId?: string | number;
+}
+
+export interface MoveNoteResult {
+    noteId: string | number;
+    moved: boolean;
+    x: number;
+    y: number;
+    shiftedCount?: number;
 }
 
 export interface DeleteNotePayload {
@@ -346,5 +378,49 @@ export interface SearchWorkspaceResult {
         documents: Array<Record<string, unknown>>;
         objectives: Array<Record<string, unknown>>;
     };
+}
+
+export interface McpIntelOriginItem {
+    edgeId: string;
+    sourceId: string;
+    targetId: string;
+    kind: 'note' | 'cluster' | 'missing';
+    displayRef: string;
+    qualifiedRef: string;
+    localRef: string;
+    title: string;
+    domainId?: string;
+    createdVia?: 'drag' | 'mention';
+}
+
+export interface ListIntelLinksPayload {
+    noteId: string | number;
+}
+
+export interface ListIntelLinksResult {
+    noteId: string | number;
+    origins: McpIntelOriginItem[];
+}
+
+export interface AddIntelLinkPayload {
+    targetNoteId: string | number;
+    sourceIds: Array<string | number>;
+}
+
+export interface AddIntelLinkResult {
+    targetNoteId: string | number;
+    added: string[];
+    skipped: string[];
+}
+
+export interface RemoveIntelLinkPayload {
+    targetNoteId: string | number;
+    sourceIds: Array<string | number>;
+}
+
+export interface RemoveIntelLinkResult {
+    targetNoteId: string | number;
+    removed: string[];
+    notFound: string[];
 }
 

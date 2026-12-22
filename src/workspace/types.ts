@@ -71,6 +71,14 @@ export interface NoustDomain {
 /**
  * Top-level structure of an unpacked .noust workspace package.
  */
+export interface NoustWorkspaceEdge {
+    id: string;
+    sourceId: string;
+    targetId: string;
+    label?: string;
+    createdVia?: 'drag' | 'mention';
+}
+
 export interface NoustWorkspaceData {
     workspaceId?: string;
     workspaceName?: string;
@@ -80,6 +88,7 @@ export interface NoustWorkspaceData {
     domains?: NoustDomain[];
     globalFreeTextDocs?: NoustDocument[];
     objectives?: NoustObjective[];
+    workspaceEdges?: NoustWorkspaceEdge[];
     assets?: Record<string, string | Buffer>; // hash -> base64 string or raw Buffer
     [key: string]: unknown;
 }

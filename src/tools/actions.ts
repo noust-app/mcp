@@ -5,6 +5,8 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { WorkspaceReader } from '../workspace/WorkspaceReader.js';
 import type { BridgeServer } from '../bridge/BridgeServer.js';
 import type {
+    AddIntelLinkPayload,
+    AddIntelLinkResult,
     CreateDocumentPayload,
     CreateDocumentResult,
     CreateFlagPayload,
@@ -28,6 +30,12 @@ import type {
     GetStatusResult,
     ListFlagsPayload,
     ListFlagsResult,
+    ListIntelLinksPayload,
+    ListIntelLinksResult,
+    MoveNotePayload,
+    MoveNoteResult,
+    RemoveIntelLinkPayload,
+    RemoveIntelLinkResult,
     UpdateDocumentPayload,
     UpdateDocumentResult,
     UpdateFlagPayload,
@@ -232,10 +240,13 @@ export function registerActionTools(server: McpServer, reader: WorkspaceReader, 
                 title: z.string().optional().describe('Title of the new note (defaults to "New Note")'),
                 content: z.string().optional().describe('Markdown or HTML content of the note'),
                 domainId: z.union([z.string(), z.number()]).optional().describe('Target domain ID. If omitted, placed in active domain.'),
-                x: z.number().optional().describe('Canvas X coordinate (logical pixels)'),
-                y: z.number().optional().describe('Canvas Y coordinate (logical pixels)'),
-                width: z.number().min(40).max(5000).optional().describe('Note width in pixels (minimum 40, maximum 5000, default 230)'),
-                height: z.number().min(40).max(5000).optional().describe('Note height in pixels (minimum 40, maximum 5000, default 200)'),
+                anchorId: z.union([z.string(), z.number()]).optional().describe('Optional anchor note ID or domain-qualified human ID (e.g. "1A1") for relative structured placement'),
+                side: z.enum(['left', 'right', 'above', 'below']).optional().describe('Side relative to anchorId when placing structurally (default: "right")'),
+                alignment: z.enum(['start', 'center', 'end']).optional().describe('Cross-axis alignment relative to anchorId (default: "start")'),
+                x: z.number().optional().describe('Optional target X hint (logical pixels). Final position is strictly enforced by structured canvas rules.'),
+                y: z.number().optional().describe('Optional target Y hint (logical pixels). Final position is strictly enforced by structured canvas rules.'),
+                width: z.number().min(130).max(4000).optional().describe('Note width in pixels (minimum 130, maximum 4000, default 230)'),
+                height: z.number().min(85).max(4000).optional().describe('Note height in pixels (minimum 85, maximum 4000, default 200)'),
                 focus: z.boolean().optional().describe('Whether to center and highlight the created note on screen (default: true)'),
                 workspace: z.string().optional().describe('Target workspace name, ID, or directory path. If omitted, targets the workspace in the current working directory.')
             }
@@ -254,6 +265,9 @@ export function registerActionTools(server: McpServer, reader: WorkspaceReader, 
                     title: args.title,
                     content: args.content,
                     domainId: args.domainId,
+                    anchorId: args.anchorId,
+                    side: args.side,
+                    alignment: args.alignment,
                     x: args.x,
                     y: args.y,
                     width: args.width,
@@ -298,6 +312,8 @@ export function registerActionTools(server: McpServer, reader: WorkspaceReader, 
                 title: z.string().optional().describe('New title for the note'),
                 content: z.string().optional().describe('New Markdown or HTML content to replace existing note content'),
                 append: z.string().optional().describe('Markdown or HTML text to append to the end of the existing note content (avoids having to read the note first)'),
+                width: z.number().min(130).max(4000).optional().describe('New note width in pixels (130-4000); automatically cascades neighboring notes under structured canvas rules'),
+                height: z.number().min(85).max(4000).optional().describe('New note height in pixels (85-4000); automatically cascades neighboring notes under structured canvas rules'),
                 domainId: z.union([z.string(), z.number()]).optional().describe('Domain ID where the note is located'),
                 workspace: z.string().optional().describe('Target workspace name, ID, or directory path. If omitted, targets the workspace in the current working directory.')
             }
@@ -311,10 +327,16 @@ export function registerActionTools(server: McpServer, reader: WorkspaceReader, 
                 };
             }
 
-            if (args.title === undefined && args.content === undefined && args.append === undefined) {
+            if (
+                args.title === undefined &&
+                args.content === undefined &&
+                args.append === undefined &&
+                args.width === undefined &&
+                args.height === undefined
+            ) {
                 return {
                     isError: true,
-                    content: [{ type: 'text', text: 'At least one of "title", "content", or "append" must be provided to update the note.' }]
+                    content: [{ type: 'text', text: 'At least one of "title", "content", "append", "width", or "height" must be provided to update the note.' }]
                 };
             }
 
@@ -324,6 +346,8 @@ export function registerActionTools(server: McpServer, reader: WorkspaceReader, 
                     title: args.title,
                     content: args.content,
                     append: args.append,
+                    width: args.width,
+                    height: args.height,
                     domainId: args.domainId
                 };
 
@@ -347,6 +371,76 @@ export function registerActionTools(server: McpServer, reader: WorkspaceReader, 
                 return {
                     isError: true,
                     content: [{ type: 'text', text: `Failed to update note: ${message}` }]
+                };
+            }
+        }
+    );
+
+    // 3b. Tool: move_note
+    server.registerTool(
+        'move_note',
+        {
+            title: 'Move Existing Note on Structured Canvas',
+            description:
+                'Moves an existing note in the active Noust workspace while strictly enforcing structured canvas rules (connected placement, cascade push, origin contact, and orphan reconnection). Specify either anchorId + side or target (x, y) hint.',
+            inputSchema: {
+                noteId: z.union([z.string(), z.number()]).describe('Unique system ID or domain-qualified human ID (e.g. "1A1") of the note to move'),
+                anchorId: z.union([z.string(), z.number()]).optional().describe('Anchor note ID or domain-qualified human ID (e.g. "1A2") to place this note next to'),
+                side: z.enum(['left', 'right', 'above', 'below']).optional().describe('Side relative to anchorId (default: "right")'),
+                alignment: z.enum(['start', 'center', 'end']).optional().describe('Cross-axis alignment relative to anchorId (default: "start")'),
+                x: z.number().optional().describe('Target X hint (logical pixels) when not using anchorId'),
+                y: z.number().optional().describe('Target Y hint (logical pixels) when not using anchorId'),
+                domainId: z.union([z.string(), z.number()]).optional().describe('Domain ID where the note is located'),
+                workspace: z.string().optional().describe('Target workspace name, ID, or directory path. If omitted, targets the workspace in the current working directory.')
+            }
+        },
+        async (args) => {
+            if (!bridge || !bridge.isConnected()) {
+                const errorMsg = await getOfflineErrorMessage(bridge);
+                return {
+                    isError: true,
+                    content: [{ type: 'text', text: errorMsg }]
+                };
+            }
+
+            if (args.anchorId === undefined && (args.x === undefined || args.y === undefined)) {
+                return {
+                    isError: true,
+                    content: [{ type: 'text', text: 'Provide either "anchorId" (with optional "side") or both "x" and "y" target hints to move the note.' }]
+                };
+            }
+
+            try {
+                const payload: MoveNotePayload = {
+                    noteId: args.noteId,
+                    anchorId: args.anchorId,
+                    side: args.side,
+                    alignment: args.alignment,
+                    x: args.x,
+                    y: args.y,
+                    domainId: args.domainId
+                };
+
+                const result = await bridge.dispatchAction<MoveNotePayload, MoveNoteResult>(
+                    'move_note',
+                    payload,
+                    5000,
+                    args.workspace
+                );
+
+                return {
+                    content: [
+                        {
+                            type: 'text',
+                            text: `Successfully moved note "${result.noteId}" to (${result.x}, ${result.y}) under structured canvas rules.`
+                        }
+                    ]
+                };
+            } catch (err: unknown) {
+                const message = err instanceof Error ? err.message : String(err);
+                return {
+                    isError: true,
+                    content: [{ type: 'text', text: `Failed to move note: ${message}` }]
                 };
             }
         }
@@ -1126,6 +1220,161 @@ export function registerActionTools(server: McpServer, reader: WorkspaceReader, 
                 return {
                     isError: true,
                     content: [{ type: 'text', text: `Failed to delete flag: ${message}` }]
+                };
+            }
+        }
+    );
+
+    // 18. Tool: list_intel_links
+    server.registerTool(
+        'list_intel_links',
+        {
+            title: 'List Intel Mode HumanID Origins of a Note',
+            description:
+                'Lists all Intel mode humanID origin links currently stored in the reserved origins area of a note.',
+            inputSchema: {
+                noteId: z.union([z.string(), z.number()]).describe('Unique system ID or domain-qualified human ID (e.g. "1A1") of the note to inspect'),
+                workspace: z.string().optional().describe('Target workspace name, ID, or directory path. If omitted, targets the workspace in the current working directory.')
+            }
+        },
+        async (args) => {
+            if (bridge && bridge.isConnected()) {
+                try {
+                    const payload: ListIntelLinksPayload = { noteId: args.noteId };
+                    const result = await bridge.dispatchAction<ListIntelLinksPayload, ListIntelLinksResult>(
+                        'list_intel_links',
+                        payload,
+                        5000,
+                        args.workspace
+                    );
+                    return {
+                        content: [{ type: 'text', text: JSON.stringify(result, null, 2) }]
+                    };
+                } catch (err: unknown) {
+                    const message = err instanceof Error ? err.message : String(err);
+                    return {
+                        isError: true,
+                        content: [{ type: 'text', text: `Failed to list Intel links via bridge: ${message}` }]
+                    };
+                }
+            }
+
+            try {
+                const result = await reader.getIntelLinks(args.noteId);
+                return {
+                    content: [{ type: 'text', text: JSON.stringify(result, null, 2) }]
+                };
+            } catch (err: unknown) {
+                const message = err instanceof Error ? err.message : String(err);
+                return {
+                    isError: true,
+                    content: [{ type: 'text', text: `Failed to read Intel links offline: ${message}` }]
+                };
+            }
+        }
+    );
+
+    // 19. Tool: add_intel_link
+    server.registerTool(
+        'add_intel_link',
+        {
+            title: 'Add Intel Mode HumanID Origins to Note',
+            description:
+                'Adds one or more Intel mode humanID origin references (e.g. "1A1", "2B3") to the reserved origins area of a target note.',
+            inputSchema: {
+                targetNoteId: z.union([z.string(), z.number()]).describe('Unique system ID or domain-qualified human ID (e.g. "1A2") of the destination note'),
+                sourceIds: z.array(z.union([z.string(), z.number()])).min(1).describe('List of origin note/cluster domain-qualified human IDs (e.g. ["1A1"]) or system IDs to link'),
+                workspace: z.string().optional().describe('Target workspace name, ID, or directory path. If omitted, targets the workspace in the current working directory.')
+            }
+        },
+        async (args) => {
+            if (!bridge || !bridge.isConnected()) {
+                const errorMsg = await getOfflineErrorMessage(bridge);
+                return {
+                    isError: true,
+                    content: [{ type: 'text', text: errorMsg }]
+                };
+            }
+
+            try {
+                const payload: AddIntelLinkPayload = {
+                    targetNoteId: args.targetNoteId,
+                    sourceIds: args.sourceIds
+                };
+
+                const result = await bridge.dispatchAction<AddIntelLinkPayload, AddIntelLinkResult>(
+                    'add_intel_link',
+                    payload,
+                    5000,
+                    args.workspace
+                );
+
+                return {
+                    content: [
+                        {
+                            type: 'text',
+                            text: JSON.stringify(result, null, 2)
+                        }
+                    ]
+                };
+            } catch (err: unknown) {
+                const message = err instanceof Error ? err.message : String(err);
+                return {
+                    isError: true,
+                    content: [{ type: 'text', text: `Failed to add Intel link(s): ${message}` }]
+                };
+            }
+        }
+    );
+
+    // 20. Tool: remove_intel_link
+    server.registerTool(
+        'remove_intel_link',
+        {
+            title: 'Remove Intel Mode HumanID Origins from Note',
+            description:
+                'Removes one or more Intel mode humanID origin references (e.g. "1A1", "2B3") from the reserved origins area of a target note.',
+            inputSchema: {
+                targetNoteId: z.union([z.string(), z.number()]).describe('Unique system ID or domain-qualified human ID (e.g. "1A2") of the note whose reserved origins area should be modified'),
+                sourceIds: z.array(z.union([z.string(), z.number()])).min(1).describe('List of origin note/cluster domain-qualified human IDs (e.g. ["1A1"]) or system IDs to remove'),
+                workspace: z.string().optional().describe('Target workspace name, ID, or directory path. If omitted, targets the workspace in the current working directory.')
+            }
+        },
+        async (args) => {
+            if (!bridge || !bridge.isConnected()) {
+                const errorMsg = await getOfflineErrorMessage(bridge);
+                return {
+                    isError: true,
+                    content: [{ type: 'text', text: errorMsg }]
+                };
+            }
+
+            try {
+                const payload: RemoveIntelLinkPayload = {
+                    targetNoteId: args.targetNoteId,
+                    sourceIds: args.sourceIds
+                };
+
+                const result = await bridge.dispatchAction<RemoveIntelLinkPayload, RemoveIntelLinkResult>(
+                    'remove_intel_link',
+                    payload,
+                    5000,
+                    args.workspace
+                );
+
+                return {
+                    content: [
+                        {
+                            type: 'text',
+                            text: JSON.stringify(result, null, 2)
+                        }
+                    ]
+                };
+            } catch (err: unknown) {
+                const message = err instanceof Error ? err.message : String(err);
+                return {
+                    isError: true,
+                    content: [{ type: 'text', text: `Failed to remove Intel link(s): ${message}` }]
                 };
             }
         }

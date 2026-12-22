@@ -2,16 +2,17 @@
 
 > Official Model Context Protocol (MCP) server for [Noust](https://noust.app) workspaces.
 
-`@noust-app/mcp` connects AI assistants—including **Claude Desktop**, **Cursor**, **Antigravity**, **Windsurf**, and **VS Code**—directly to your local Noust notes, canvas, Nexus documents, objectives, and media assets.
+`@noust-app/mcp` connects AI assistants—including **Claude Desktop**, **Cursor**, **Antigravity**, **Windsurf**, and **VS Code**—directly to your local Noust notes, canvas, Nexus documents, objectives, Intel Mode links, Topology diagrams, and media assets.
 
 ---
 
 ## Key Features
 
 - **Dual-Mode Architecture**:
-  - **Offline / File-Only Mode**: When Noust is closed, AI models can read notes, search workspaces, and inspect multimodal image assets directly from the local `.noust` file on disk.
-  - **Live Bridge Mode (Zero-Trust)**: When Noust is open in your browser, a secure local WebSocket bridge (`127.0.0.1:8421`) activates automatically. AI agents can create notes, edit documents, manage objectives, adjust flags, and pan/highlight canvas cards in real time.
-- **20 Comprehensive MCP Tools**: Full coverage across search, canvas notes, Nexus pages, milestone objectives, and color-coded flags.
+  - **Offline / File-Only Mode**: When Noust is closed, AI models can read notes, search workspaces, inspect Intel links, read Topology diagrams, and inspect multimodal image assets directly from the local `.noust` file on disk.
+  - **Live Bridge Mode (Zero-Trust)**: When Noust is open in your browser, a secure local WebSocket bridge (`127.0.0.1:8421`) activates automatically. AI agents can create/move/resize notes (strictly enforcing Structured Canvas rules), edit documents, manage objectives and flags, add/remove Intel Mode humanID origin links, build/organize complete Topology diagrams, and pan/highlight canvas cards in real time.
+- **Multi-Workspace & Cross-Tab Routing**: Supports targeting specific open browser tabs via the optional `workspace` parameter or anchoring automatically to the linked local `.noust` directory.
+- **31 Comprehensive MCP Tools**: Full coverage across search, canvas notes (with Structured Canvas enforcement), Nexus pages, milestone objectives, color-coded flags, Intel Mode humanID links, and Topology diagrams.
 - **4 Standard MCP Resources**: Exposes workspace overviews, canvas notes formatted as clean Markdown, Nexus documents, and active objectives directly as protocol resources (`noust://`) with automatic client discovery (`resources/list`).
 - **Zero-Trust Security**:
   - Strictly bound to `127.0.0.1` (loopback only, never exposed to LAN).
@@ -48,7 +49,15 @@
 
 ## Installation & Configuration
 
-You do **not** need to install `@noust-app/mcp` globally. MCP clients execute it on demand via `npx`.
+You do **not** need to install `@noust-app/mcp` globally. MCP clients execute it on demand via `npx`:
+
+```bash
+# Run directly without global installation
+npx -y @noust-app/mcp --workspace /absolute/path/to/your/noust-workspace-folder
+
+# Or install globally via npm (optional)
+npm install -g @noust-app/mcp
+```
 
 ### 1. Claude Desktop
 
@@ -77,7 +86,7 @@ Add `noust` to your Claude Desktop configuration file:
 > [!TIP]
 > **Windows Note**: In JSON configuration files, Windows paths must use escaped backslashes (e.g. `"C:\\Users\\Username\\Documents\\Noust"`) or forward slashes (e.g. `"C:/Users/Username/Documents/Noust"`) to avoid syntax errors.
 
-Restart Claude Desktop. You will see the hammer icon with Noust's **20 tools** available.
+Restart Claude Desktop. You will see the hammer icon with Noust's **31 tools** available.
 
 ---
 
@@ -150,30 +159,31 @@ npx @noust-app/mcp -w ~/Documents/NoustExports --allowed-origins https://notes.i
 
 ---
 
-## Available MCP Tools (20 Tools)
+## Available MCP Tools (31 Tools)
 
-`noust-mcp` exposes 20 official tools categorized across inspection, search, canvas, documents, objectives, and flow flags:
+`noust-mcp` exposes 31 official tools categorized across inspection, search, canvas, documents, objectives, flags, Intel Mode links, and Topology diagrams. Most tools accept an optional `workspace` parameter when multiple browser tabs are connected.
 
 ### 1. Search & Inspection (Online & Offline)
 
 | Tool Name | Parameters | Description |
 | :--- | :--- | :--- |
 | `search_workspace` | `query` *(string)*<br>`scope` *(enum: all, notes, documents, objectives)* | Searches across all notes, Nexus markdown documents, and objectives. Strips HTML/formatting for exact textual matching without truncation. |
-| `get_note` | `noteId` *(string/number)* | Retrieves the complete content, domain location, dimensions, and metadata of a note. Supports human references (e.g. `1A1`). |
+| `get_note` | `noteId` *(string/number)* | Retrieves the complete content, domain location, dimensions, `intelOrigins` (reserved Intel Mode humanID links), and metadata of a note. Supports domain-qualified human references (e.g. `1A1`). |
 | `get_document` | `docId` *(string)* | Retrieves the complete markdown content and metadata of a Nexus free-text page/document. |
 | `get_objective` | `objectiveId` *(string/number)*<br>`domainId` *(string/number, optional)* | Retrieves full details of an objective, including linked notes, deadline, priority, completion state, and attached flags. |
 | `get_asset` | `hash` *(string)* | Retrieves an embedded image or media asset by its hash. Vision-capable models receive image data natively (`image/png`, `image/jpeg`, `image/webp`). |
-| `get_workspace_status` | *(none)* | Returns real-time connection status, workspace metadata, active domains, and total note/doc counts. |
+| `get_workspace_status` | *(none)* | Returns real-time connection status, workspace metadata, active domains, total note/doc counts, and all connected workspaces. |
 
 ---
 
-### 2. Canvas Notes (Live Bridge)
+### 2. Canvas Notes & Structured Canvas (Live Bridge)
 
 | Tool Name | Parameters | Description |
 | :--- | :--- | :--- |
-| `create_note` | `title` *(string, optional)*<br>`content` *(string, optional)*<br>`domainId` *(string/number, optional)*<br>`x`, `y` *(numbers, optional)*<br>`width`, `height` *(numbers, optional)*<br>`focus` *(boolean, default: true)* | Creates a new note card on the canvas with automatic positioning and sanitization. |
-| `update_note` | `noteId` *(string/number)*<br>`title` *(string, optional)*<br>`content` *(string, optional)*<br>`append` *(string, optional)*<br>`domainId` *(string/number, optional)* | Updates title or content of an existing note, or appends text to the end of a note in a single step with live canvas re-rendering. |
-| `delete_note` | `noteId` *(string/number)*<br>`domainId` *(string/number, optional)* | Removes a note from the canvas and workspace. |
+| `create_note` | `title` *(string, optional)*<br>`content` *(string, optional)*<br>`domainId` *(string/number, optional)*<br>`anchorId`, `side`, `alignment` *(optional)*<br>`x`, `y`, `width`, `height` *(numbers, optional)*<br>`focus` *(boolean, default: true)* | Creates a new note card on the canvas with sanitization. Enforces Structured Canvas placement rules when enabled (supports relative placement via `anchorId`, `side`, and `alignment`). |
+| `update_note` | `noteId` *(string/number)*<br>`title`, `content`, `append` *(string, optional)*<br>`width`, `height` *(numbers, optional)*<br>`domainId` *(string/number, optional)* | Updates title or content, appends text, or resizes a note in a single step. Resizing strictly enforces Structured Canvas rules and cascades neighbors when enabled. |
+| `move_note` | `noteId` *(string/number)*<br>`anchorId` *(string/number, optional)*<br>`side` *(`left` \| `right` \| `above` \| `below`, optional)*<br>`dx`, `dy` *(numbers, optional)*<br>`domainId` *(string/number, optional)* | Moves a note relative to an anchor node or by offset while strictly enforcing Structured Canvas rules and neighbor cascades. |
+| `delete_note` | `noteId` *(string/number)*<br>`domainId` *(string/number, optional)* | Removes a note from the canvas and workspace, cleaning up related Intel links and Structured Canvas layout. |
 | `focus_note` | `noteId` *(string/number)* | Pans and zooms the canvas to center on a note and applies a visual glow highlight. |
 
 ---
@@ -207,6 +217,29 @@ npx @noust-app/mcp -w ~/Documents/NoustExports --allowed-origins https://notes.i
 | `create_flag` | `label` *(string, 1-20 chars)*<br>`color` *(hex string, optional)*<br>`domainId` *(string/number, optional)* | Creates a reusable flag (max 20 characters). If color is omitted, automatically computes a distinct, harmonious shade using the golden angle algorithm. |
 | `update_flag` | `flagId` *(string)*<br>`label` *(string, 1-20 chars, optional)*<br>`color` *(hex string, optional)*<br>`domainId` *(string/number, optional)* | Updates the label and/or color of an existing flag in-place without altering its ID or disconnecting referenced objectives. |
 | `delete_flag` | `flagId` *(string)*<br>`domainId` *(string/number, optional)* | Permanently deletes a flag by its unique ID or by its exact label/name, unassigning it from all objectives. |
+
+---
+
+### 6. Intel Mode HumanID Links (Online & Offline Read / Live Bridge Write)
+
+| Tool Name | Parameters | Description |
+| :--- | :--- | :--- |
+| `list_intel_links` | `noteId` *(string/number)* | Lists all Intel Mode humanID origin references currently stored in the reserved origins area of a note. Works both online and offline. |
+| `add_intel_link` | `targetNoteId` *(string/number)*<br>`sourceIds` *(array of string/number)* | Adds one or more Intel Mode origin links into the target note's reserved area. Requires domain-qualified human IDs (e.g. `1A1`, `2A1`, `1:1`) or system IDs. |
+| `remove_intel_link` | `targetNoteId` *(string/number)*<br>`sourceIds` *(array of string/number)* | Removes one or more Intel Mode origin links from the target note's reserved area. Requires domain-qualified human IDs or system IDs. |
+
+---
+
+### 7. Topology Diagrams (Online & Offline Read / Live Bridge Write)
+
+| Tool Name | Parameters | Description |
+| :--- | :--- | :--- |
+| `list_topologies` | *(none)* | Lists all Topology diagrams in the workspace with node, edge, cluster, and label counts plus legend visibility. Works both online and offline. |
+| `get_topology` | `diagramId` *(string)* | Returns the complete structure of a Topology diagram (nodes, shapes, coordinates, edges, handles, clusters, labels, legend, and linked/represented note IDs). Works both online and offline. |
+| `create_topology` | `title` *(string)*<br>`layout` *(`horizontal` \| `vertical` \| `clustered` \| `radial`, optional)*<br>`legendVisible` *(boolean, optional)*<br>`labels`, `clusters`, `nodes`, `edges` *(arrays, optional)*<br>`focus` *(boolean, optional)* | Creates a complete, validated, collision-free Topology diagram in one step. Supports labels (max 4 per node), colored clusters, node shapes (`card`, `circle`, `octagon`), labeled edges with smart handles, and note linking via domain-qualified human IDs (`1A1`). |
+| `update_topology` | `diagramId` *(string)*<br>`title`, `legendVisible` *(optional)*<br>`upsertLabels`, `deleteLabelIds` *(optional)*<br>`upsertClusters`, `deleteClusterIds` *(optional)*<br>`upsertNodes`, `deleteNodeIds` *(optional)*<br>`upsertEdges`, `deleteEdgeIds` *(optional)*<br>`autoLayout` *(optional)* | Applies incremental edits, relative node repositioning, shape/color/cluster/label/link updates, deletions, or a full auto-layout pass on an existing diagram. |
+| `delete_topology` | `diagramId` *(string)* | Permanently deletes a Topology diagram by ID. |
+| `focus_topology` | `diagramId` *(string)* | Opens and focuses an existing Topology diagram in the Noust browser UI. |
 
 ---
 
